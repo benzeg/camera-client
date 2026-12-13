@@ -67,11 +67,11 @@ INDI TCP (base64 blob in XML)
 
 ### Measured costs
 
-Measured on a 2-core x86-64 VM (Intel Ultra 5 125U) with a standalone timing harness
-that reimplements the same Malvar 5×5 demosaic (OpenCV's
+Measured on a 2-core x86-64 VM (Intel Ultra 5 125U) with `bench/decode_bench.cpp`,
+which reimplements the same Malvar 5×5 demosaic (OpenCV's
 `demosaicing_CFA_Bayer_Malvar2004_CN` algorithm, scalar) plus real `zlib`. It is **not** a
 byte-exact copy of OpenCV, so treat the demosaic figures as representative of the
-algorithm's op count, not as an OpenCV benchmark. See the appendix for methodology.
+algorithm's op count, not as an OpenCV benchmark. Reproduce with `bench/run_bench.sh`.
 
 **680×680 (0.46 MP) — the ROI hardcoded in `Client.cpp`'s `main()`**
 
@@ -323,11 +323,19 @@ Found while reading the current tree; none affect the architecture, all need fix
 
 ---
 
-## Appendix: measurement methodology
+## Appendix: reproducing the measurements
 
-The timing harness is analysis-only and is **deliberately not tracked** (`bench/` is
-gitignored). It was a standalone C++ program, built once at `-O0` and once at `-O2`, that
-timed the following at a given frame size, taking the best of 15–20 runs after a warmup
+```sh
+cd bench && ./run_bench.sh
+```
+
+Needs `g++` and `python3` (stdlib only), and **no zlib `-dev` package** — the harness
+declares `uncompress()` itself and links whatever `libz` is present. Generated frames and
+binaries are gitignored.
+
+`decode_bench.cpp` is built once at `-O0` and once at `-O2`; that pairing is the
+substantive result, since it quantifies the flag penalty on the demosaic hot loop
+(30.3 → 4.6 ns/px). It times, at a given frame size, the best of 15–20 runs after a warmup
 pass:
 
 - a scalar Malvar 5×5 demosaic, written to 3-channel and to 4-channel output
@@ -335,8 +343,8 @@ pass:
 - `memcpy` of a 1-channel and a 4-channel buffer, standing in for `HEAPU8.slice()`
 - real `zlib` `uncompress()` on frames compressed at level 6
 
-Test frames were synthetic: a starfield over a noisy sky background (which compressed at
-~1.47×) and pure noise (which compressed at ~1.00×, as sensor noise does). The `-O0`/`-O2`
-pairing is the substantive result — it quantifies the flag penalty on the demosaic hot
-loop (30.3 → 4.6 ns/px). Everything else follows from the methodology described under
-"Measured costs", so the figures can be re-derived independently.
+`b64bench.cpp` measures base64-decode throughput — the first cost every received frame
+pays, since INDI embeds each BLOB as base64 inside XML.
+
+Test frames are synthesised by the script: a starfield over a noisy sky background (which
+compresses at ~1.47×) and pure noise (which compresses at ~1.00×, as sensor noise does).

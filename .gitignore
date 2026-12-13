@@ -4,6 +4,3 @@ node_modules/
 .vscode/
 .local/
 *.bin
-
-# local-only analysis harness (see README appendix)
-bench/
