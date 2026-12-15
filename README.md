@@ -234,6 +234,53 @@ viable on a LAN.
 against a ~35–40 MB/s shared USB 2.0 bus. ROI on both (960×540 ≈ 15 MB/s combined) makes
 it work.
 
+### RAM tiers
+
+All Pi 5 variants share the same BCM2712 (4× Cortex-A76 @ 2.4 GHz) and the same
+no-hardware-H.264-encoder constraint, so the CPU budget above is identical across every
+tier. The only difference is LPDDR4X RAM, and it is not upgradeable. The 1GB and 2GB
+boards use the cost-reduced `BCM2712D0` stepping — same features, marginally cooler,
+not a slower CPU.
+
+Estimated memory footprint of the planned stack — single camera, Pi OS **Lite** 64-bit,
+headless (no OpenCV after Phase 1, no browser on the Pi):
+
+| Process | RAM (est.) |
+|---|---|
+| Pi OS Lite + systemd/journald | 150–250 MB |
+| `indiserver` + sv305 driver | 10–30 MB |
+| `camera-client` service + frame buffers | 10–20 MB |
+| `ffmpeg` / libx264 subprocess (720p, ultrafast, zerolatency) | 40–80 MB |
+| Tailscale + sshd | 50–100 MB |
+| **Total** | **~300–500 MB** |
+
+The 1GB board technically fits this with ~500 MB headroom, but it is not the tier to
+buy:
+
+- **No margin for Phase 3.** Two cameras mean two INDI drivers plus two
+  streams/encoders, roughly doubling the working set.
+- **Pi OS Desktop does not fit comfortably** (~400–600 MB on its own). 1GB is
+  Lite-only.
+- **Swapping defeats the design.** Memory pressure → SD-card swap or zram thrash →
+  latency spikes, reintroducing the exact symptom design rule 2 exists to kill.
+- **x264 memory is settings-sensitive.** Lookahead presets, 1080p, or more threads
+  grow it quickly; 1GB leaves no room to tune.
+- **The price delta is small and RAM cannot be upgraded later.** The 1GB SKU exists
+  because of 2025–26 memory-price pressure; 2GB and 4GB are the boards with room for
+  the roadmap.
+
+| Tier | Verdict |
+|---|---|
+| 1GB | Works headless, single camera, 960×540–720p. Buy only if already owned or deeply discounted; add `zram-tools` if used. |
+| **2GB** | **Minimum to buy new.** Covers Lite today and two cameras later. |
+| **4GB** | **Recommended.** Room for a desktop, on-device builds, two cameras, encoder tuning. |
+| 8 / 16GB | Unnecessary for this workload. |
+
+Spend the difference on the constraints the CPU budget actually depends on — **heatsink
++ fan** (Pi 5 throttles without one) and the **5V/5A supply** — since no RAM tier changes
+the encode headroom. The memory figures above are estimates; Phase 0 should record
+actual RSS on the Pi to confirm them.
+
 ---
 
 ## Phased plan
@@ -302,6 +349,10 @@ Found while reading the current tree; none affect the architecture, all need fix
 
 ## Decisions
 
+- **Pi 5 RAM tier: 2GB minimum, 4GB recommended; 1GB not chosen.** Every tier has the
+  same CPU and encode budget, so the choice is purely whether the stack and the Phase 3
+  two-camera case fit with headroom. Reasoning and the memory budget are in the Pi 5
+  budget section.
 - **Encoder packaging: an `ffmpeg` subprocess, with frames piped to its stdin.** Chosen
   for implementation speed, and so encode parameters can be tuned without recompiling.
   This is a *packaging* decision, not a codec one — ffmpeg's `libx264` encoder is the
